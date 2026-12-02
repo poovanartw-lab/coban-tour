@@ -310,12 +310,13 @@ body.editing button.chip{cursor:pointer}body.editing button.chip:hover{border-co
 .sl.seg span{display:flex;align-items:center;gap:8px}.sl.seg span::before,.sl.seg span::after{content:"";flex:1;border-top:1px dashed var(--line)}
 .tourbar{padding-top:max(16px,env(safe-area-inset-top))}
 </style>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 </head>
 <body>
 <header class="tourbar">
   <img class="logo" src="icon-512.png" alt="The Coban">
   <div><div class="kick">Music Production · Day Schedule</div><h1 id="tourTitle"><img class="wordmark" src="logo.png" alt=""><span class="sr">THE COBAN</span></h1><div class="meta" id="tourMeta"></div></div>
-  <div class="who"><label for="who">ดูตารางของ</label><select id="who"></select><button class="hbtn" type="button" id="editToggle">✎ แก้ไข</button></div>
+  <div class="who"><label for="who">ดูตารางของ</label><select id="who"></select><button class="hbtn" type="button" id="pushBtn" hidden>🔔 เปิดแจ้งเตือน</button><button class="hbtn ed" type="button" id="notifyBtn">📣 แจ้งทีม</button><button class="hbtn" type="button" id="editToggle">✎ แก้ไข</button></div>
 </header>
 <div class="editbar" id="editbar"><span>โหมดแก้ไข · กดปุ่ม ✎ ที่แต่ละรายการ หรือ + เพื่อเพิ่ม</span><span class="spacer" style="flex:1"></span><button class="hbtn on" type="button" id="pasteBtn">📋 วางข้อความจาก LINE</button><button class="hbtn" type="button" id="reloadBtn">รีเฟรชข้อมูล</button><button class="hbtn" type="button" id="lockBtn">ออกจากโหมดแก้ไข</button></div>
 <nav class="tabs" role="tablist" aria-label="มุมมอง">
@@ -641,7 +642,7 @@ function renderDay(s){
         <div class="side-col"><span class="tag">${esc(CATLAB[r.cat]||r.cat||"อื่นๆ")}</span>${edBtn("Schedule",r)}</div></div>`;
       if(ok&&m!=null)prev={m:mins(r.end)??m}});
   }
-  L+=`</section>${gearBox(sh)}</div><div class="foot">${esc(SOURCE)} · v9</div>`;
+  L+=`</section>${gearBox(sh)}</div><div class="foot">${esc(SOURCE)} · v10</div>`;
   $("#app").innerHTML=L;
   $("#copyBtn").onclick=()=>copyDay(s,sh,items);
   $("#printBtn").onclick=()=>{const t=document.title;document.title=printTitle();try{window.print()}catch(e){}setTimeout(()=>{document.title=t},1000)};
@@ -1046,10 +1047,29 @@ function printTitle(){if(VIEW!=="days"||!DAY)return BASE_TITLE;const sh=showsOn(
 window.addEventListener("beforeprint",()=>{BASE_TITLE=document.title.startsWith("COBAN 20")?BASE_TITLE:document.title;document.title=printTitle()});
 window.addEventListener("afterprint",()=>{document.title=BASE_TITLE});
 if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+// ===== แจ้งเตือนเด้ง (OneSignal) + ตัวเลขบนไอคอน =====
+const OS_APP="85ace214-980c-4bad-89a6-463df16204b7";
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const isStandalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+let OSX=null;
+function updPushBtn(){const b=$("#pushBtn");if(!b)return;
+  if(isIOS&&!isStandalone){b.hidden=false;b.dataset.mode="install";b.textContent="🔔 แจ้งเตือน";return}
+  if(!OSX||!OSX.Notifications.isPushSupported()){b.hidden=true;return}
+  const on=OSX.Notifications.permission&&OSX.User.PushSubscription.optedIn!==false;b.hidden=!!on;b.dataset.mode="ask";b.textContent="🔔 เปิดแจ้งเตือน"}
+window.OneSignalDeferred=window.OneSignalDeferred||[];
+OneSignalDeferred.push(async OS=>{try{await OS.init({appId:OS_APP});OSX=OS;OS.Notifications.addEventListener("permissionChange",updPushBtn);OS.User.PushSubscription.addEventListener("change",updPushBtn)}catch(e){console.warn("OneSignal",e)}updPushBtn()});
+updPushBtn();
+$("#pushBtn").onclick=async()=>{const b=$("#pushBtn");if(b.dataset.mode==="install"){toast("iPhone: กดปุ่มแชร์ → เพิ่มไปยังหน้าจอโฮม แล้วเปิดแอปจากไอคอน จึงจะเปิดแจ้งเตือนได้");return}
+  if(!OSX){toast("ระบบแจ้งเตือนยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง");return}
+  try{await OSX.Notifications.requestPermission();if(OSX.Notifications.permission){await OSX.User.PushSubscription.optIn();toast("เปิดแจ้งเตือนแล้ว 🔔")}else toast("ยังไม่ได้อนุญาตการแจ้งเตือน")}catch(e){toast("เปิดแจ้งเตือนไม่ได้: "+(e.message||e))}updPushBtn()};
+function syncBadge(){try{if("setAppBadge" in navigator){NEWN?navigator.setAppBadge(NEWN).catch(()=>{}):navigator.clearAppBadge().catch(()=>{})}
+  if(window.caches)caches.open("coban-badge").then(c=>c.put("n",new Response(String(NEWN||0)))).catch(()=>{})}catch(e){}}
+$("#notifyBtn").onclick=()=>openForm({title:"📣 แจ้งทีม (เด้งเข้ามือถือทุกคนที่เปิดแจ้งเตือน)",fields:[["msg","ข้อความแจ้งเตือน","area",1]],values:{msg:"มีอัปเดตตารางงานใหม่ เปิดแอปดูรายละเอียดได้เลย"},
+  onSave:async v=>{if(!v.msg)throw new Error("ใส่ข้อความก่อน");const r=await post({pin:store.get("coban-pin"),action:"notify",message:v.msg});toast(r&&r.sent!=null?`ส่งแจ้งเตือนแล้ว (${r.sent} เครื่อง)`:"ส่งแจ้งเตือนแล้ว")}});
 
 /* ===== render + events ===== */
 function render(){
-  readHash();NEWD=new Set(NEWN?newDays().days:[]);renderNewBar();const days=allDays();
+  readHash();syncBadge();NEWD=new Set(NEWN?newDays().days:[]);renderNewBar();const days=allDays();
   if(VIEW==="days"&&!DAY){const t=todayISO();DAY=days.find(d=>d>=t)||days[days.length-1]||t}
   document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.view===VIEW));
   $("#side").style.display=VIEW==="days"?"":"none";$("#side").parentElement.classList.toggle("noside",VIEW!=="days");
