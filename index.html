@@ -1046,7 +1046,7 @@ function printTitle(){if(VIEW!=="days"||!DAY)return BASE_TITLE;const sh=showsOn(
   return `COBAN ${DAY} ${name}`.replace(/[\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim()}
 window.addEventListener("beforeprint",()=>{BASE_TITLE=document.title.startsWith("COBAN 20")?BASE_TITLE:document.title;document.title=printTitle()});
 window.addEventListener("afterprint",()=>{document.title=BASE_TITLE});
-if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+if("serviceWorker" in navigator&&location.protocol==="https:"){navigator.serviceWorker.register("OneSignalSDKWorker.js").catch(()=>{})}
 // ===== แจ้งเตือนเด้ง (OneSignal) + ตัวเลขบนไอคอน =====
 const OS_APP="85ace214-980c-4bad-89a6-463df16204b7";
 const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -1057,7 +1057,7 @@ function updPushBtn(){const b=$("#pushBtn");if(!b)return;
   if(!OSX||!OSX.Notifications.isPushSupported()){b.hidden=true;return}
   const on=OSX.Notifications.permission&&OSX.User.PushSubscription.optedIn!==false;b.hidden=!!on;b.dataset.mode="ask";b.textContent="🔔 เปิดแจ้งเตือน"}
 window.OneSignalDeferred=window.OneSignalDeferred||[];
-OneSignalDeferred.push(async OS=>{try{await OS.init({appId:OS_APP});OSX=OS;OS.Notifications.addEventListener("permissionChange",updPushBtn);OS.User.PushSubscription.addEventListener("change",updPushBtn)}catch(e){console.warn("OneSignal",e)}updPushBtn()});
+OneSignalDeferred.push(async OS=>{try{await OS.init({appId:OS_APP,serviceWorkerPath:"coban-tour/OneSignalSDKWorker.js",serviceWorkerParam:{scope:"/coban-tour/"}});OSX=OS;OS.Notifications.addEventListener("permissionChange",updPushBtn);OS.User.PushSubscription.addEventListener("change",updPushBtn)}catch(e){console.warn("OneSignal",e)}updPushBtn()});
 updPushBtn();
 $("#pushBtn").onclick=async()=>{const b=$("#pushBtn");if(b.dataset.mode==="install"){toast("iPhone: กดปุ่มแชร์ → เพิ่มไปยังหน้าจอโฮม แล้วเปิดแอปจากไอคอน จึงจะเปิดแจ้งเตือนได้");return}
   if(!OSX){toast("ระบบแจ้งเตือนยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง");return}
